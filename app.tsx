@@ -3927,7 +3927,7 @@ function BulkImportEmployees({members,setMembers,isAdmin,onLock}){
   );
 }
 
-function SetupTab({cloudReady,members,setMembers,isAdmin,onLock}){
+function SetupTab({cloudReady,members,setMembers,isAdmin,onLock,onResetAll}){
   function exportAllData(){
     try{
       const keys=['hero_members','hero_candidates','hero_activities','hero_reviews','hero_motm'];
@@ -3959,11 +3959,22 @@ function SetupTab({cloudReady,members,setMembers,isAdmin,onLock}){
     };
     input.click();
   }
-  function clearAllData(){
-    if(!confirm('⚠️ This will permanently delete ALL program data. Cannot be undone. Are you sure?'))return;
-    if(!confirm('Last chance — delete everything?'))return;
-    ['hero_members','hero_candidates','hero_activities','hero_reviews','hero_motm'].forEach(k=>localStorage.removeItem(k));
-    alert('All data cleared. Refresh the page.');
+  async function clearAllData(){
+    if(!isAdmin){onLock();return;}
+    if(!confirm('WARNING: This permanently deletes ALL program data on every device (roster, candidates, activities, write-ups, Culture Index, TA evaluations, uploaded files). Cannot be undone. Continue?'))return;
+    const phrase=prompt('Type RESET to confirm:');
+    if(phrase!=='RESET'){alert('Cancelled. Nothing was deleted.');return;}
+    try{
+      for(const m of (members||[])){
+        if(m.cultureIndexFileKey){
+          try{await fetch('/.netlify/functions/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',key:m.cultureIndexFileKey})});}catch(e){}
+        }
+      }
+      if(onResetAll)onResetAll();
+      ['hero_members','hero_candidates','hero_activities','hero_reviews','hero_motm','hero_ci_history','hero_ta_evaluations'].forEach(k=>localStorage.setItem(k,'[]'));
+      alert('Everything has been reset to defaults. The page will now reload.');
+      setTimeout(()=>location.reload(),1200);
+    }catch(e){alert('Reset failed: '+e.message);}
   }
 
   return(
@@ -5261,7 +5272,7 @@ function App(){
         {tab==="documents"&&<DocumentsTab members={members} isAdmin={isAdmin} onLock={()=>setShowPin(true)}/>}
         {tab==="templates"&&<EmailTemplatesTab members={members} isAdmin={isAdmin} onLock={()=>setShowPin(true)}/>}
         {tab==="writeups"&&<WriteUpsTab members={members} setMembers={setMembers} isAdmin={isAdmin} onLock={()=>setShowPin(true)}/>}
-        {tab==="settings"&&<SetupTab cloudReady={cloudReady} members={members} setMembers={setMembers} isAdmin={isAdmin} onLock={()=>setShowPin(true)}/>}
+        {tab==="settings"&&<SetupTab cloudReady={cloudReady} members={members} setMembers={setMembers} isAdmin={isAdmin} onLock={()=>setShowPin(true)} onResetAll={()=>{setMembers([]);setCandidates([]);setActivities([]);setReviews([]);setMotmHistory([]);setCiHistory([]);setTaEvaluations([]);}}/>}
         {tab==="program"&&<ProgramTab members={members}/>}
       </div>
     </div>
